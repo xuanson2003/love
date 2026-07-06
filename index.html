@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Thả tim tỏ tình</title>
+<style>
+  :root {
+    --pink: #ff4d6d;
+    --pink-soft: #ff8fa3;
+    --pink-deep: #c9184a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: "Be Vietnam Pro", -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  /* Mở đầu: nền đen thuần */
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: #050002;
+    transition: background 1.2s ease;
+  }
+  /* Sau khi click mới hiện ánh hồng nền */
+  #stage.active {
+    background:
+      radial-gradient(130% 90% at 50% -20%, rgba(201,24,74,0.28), transparent 60%),
+      #050002;
+  }
+
+  /* Canvas nền: sao lấp lánh + pháo hoa */
+  #fx {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* Lớp các phần tử rơi xuống (tim + chữ, độc lập) */
+  #rising {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  /* ---------- Trái tim trung tâm (màn mở đầu) ---------- */
+  #center-heart {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: clamp(70px, 20vw, 120px);
+    cursor: pointer;
+    filter: drop-shadow(0 0 20px rgba(255,40,80,0.65));
+    animation: beat 1.5s ease-in-out infinite;
+    will-change: transform;
+    z-index: 5;
+  }
+  #center-heart svg { width: 100%; height: auto; display: block; }
+
+  @keyframes beat {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    15%      { transform: translate(-50%, -50%) scale(1.12); }
+    30%      { transform: translate(-50%, -50%) scale(1); }
+    45%      { transform: translate(-50%, -50%) scale(1.08); }
+  }
+
+  #hint {
+    position: absolute;
+    top: calc(50% + clamp(75px, 16vw, 110px));
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.45);
+    font-size: 14px;
+    letter-spacing: 0.5px;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+    animation: fade 2.4s ease-in-out infinite;
+    z-index: 5;
+  }
+  @keyframes fade { 0%,100%{opacity:.3} 50%{opacity:.7} }
+
+  /* ---------- Phần tử chữ rơi xuống ---------- */
+  .msg {
+    position: absolute;
+    top: -40px;
+    white-space: nowrap;
+    color: #fff;
+    font-size: clamp(12px, 3.4vw, 18px);
+    font-weight: 500;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+    will-change: transform, opacity;
+  }
+
+  /* ---------- Icon tim rơi xuống (rời rạc) ---------- */
+  .float-heart {
+    position: absolute;
+    top: -50px;
+    will-change: transform, opacity;
+    filter: drop-shadow(0 0 8px rgba(255,77,109,0.6));
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="fx"></canvas>
+    <div id="rising"></div>
+
+    <div id="center-heart" role="button" aria-label="Chạm vào trái tim">
+      <svg viewBox="0 0 32 29.6" xmlns="http://www.w3.org/2000/svg">
+        <path fill="#ff1e3c" d="M23.6,0c-2.9,0-5.6,1.5-7.6,3.9C14,1.5,11.3,0,8.4,0C3.8,0,0,3.8,0,8.4
+          c0,5.7,5.1,10.3,12.9,17.4l3.1,2.8l3.1-2.8C26.9,18.7,32,14.1,32,8.4C32,3.8,28.2,0,23.6,0z"/>
+      </svg>
+    </div>
+
+    <div id="hint">Chạm vào trái tim...</div>
+  </div>
+
+<script>
+  /* =========================================================
+     Danh sách các câu thoại
+     ========================================================= */
+  const MESSAGES = [
+    "Em thích anh nhiều lắm",
+    "Từ ngày gặp anh mọi thứ đều dễ thương hơn",
+    "Có anh, ngày nào cũng thành ngày đẹp trời",
+    "Em không giỏi nói nhưng em thật lòng",
+    "Làm người yêu của em nhé?",
+    "Em sẽ luôn ở bên cạnh anh",
+    "Anh là điều tuyệt nhất em từng gặp",
+    "Cả thế giới này em chọn anh",
+    "Gặp được anh là điều may mắn của em",
+    "Bên anh, em thấy bình yên",
+    "Anh à, em thương anh nhiều lắm",
+    "Chỉ cần có anh là đủ rồi",
+    "Em nhớ anh mỗi ngày",
+    "Anh là cả bầu trời của em",
+    "Mong được nắm tay anh thật lâu",
+    "Em yêu anh ❤️"
+  ];
+
+  const HEART_ICONS = ["❤️", "💗", "💖", "💕", "💓", "🧡", "🩷"];
+
+  const stage  = document.getElementById("stage");
+  const rising = document.getElementById("rising");
+  const heart  = document.getElementById("center-heart");
+  const hint   = document.getElementById("hint");
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  let started = false;   // các hiệu ứng nền chỉ chạy sau khi click
+
+  /* =========================================================
+     CANVAS: bầu trời sao lấp lánh + pháo hoa
+     ========================================================= */
+  const fx = document.getElementById("fx");
+  const ctx = fx.getContext("2d");
+  let W = 0, H = 0, DPR = 1;
+  let stars = [];
+  const particles = [];
+  const FW_COLORS = ["#ff4d6d", "#ff8fa3", "#ffd166", "#ffffff", "#ff1e3c", "#ff9a3c"];
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    fx.width = W * DPR;
+    fx.height = H * DPR;
+    fx.style.width = W + "px";
+    fx.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    initStars();
+  }
+  function initStars() {
+    stars = [];
+    if (!started) return;            // chưa click thì chưa có sao
+    const n = Math.round((W * H) / 8000);
+    for (let i = 0; i < n; i++) {
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: Math.random() * 1.3 + 0.3,
+        a: Math.random(),
+        tw: Math.random() * 0.02 + 0.004,
+        dir: Math.random() < 0.5 ? 1 : -1
+      });
+    }
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function firework(x, y) {
+    const count = 42 + ((Math.random() * 34) | 0);
+    const main = FW_COLORS[(Math.random() * FW_COLORS.length) | 0];
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const sp = Math.random() * 3.4 + 0.6;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        life: 1,
+        decay: Math.random() * 0.012 + 0.007,
+        color: Math.random() < 0.72 ? main : FW_COLORS[(Math.random() * FW_COLORS.length) | 0],
+        size: Math.random() * 2 + 1
+      });
+    }
+  }
+
+  function loop() {
+    ctx.clearRect(0, 0, W, H);
+
+    // sao lấp lánh
+    ctx.fillStyle = "#fff";
+    for (const s of stars) {
+      s.a += s.tw * s.dir;
+      if (s.a > 1) { s.a = 1; s.dir = -1; }
+      else if (s.a < 0.08) { s.a = 0.08; s.dir = 1; }
+      ctx.globalAlpha = s.a * 0.85;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // pháo hoa (chế độ cộng sáng cho rực rỡ)
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.vx *= 0.985;
+      p.vy *= 0.985;
+      p.vy += 0.03;               // trọng lực
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(p.life, 0);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(loop);
+  }
+  loop();
+
+  // vòng lặp bắn pháo hoa — chỉ khởi động sau khi click
+  function launchFireworks() {
+    if (!started) return;
+    firework(rand(W * 0.15, W * 0.85), rand(H * 0.10, H * 0.55));
+    setTimeout(launchFireworks, rand(900, 2200));
+  }
+
+  /* =========================================================
+     Phần tử RƠI XUỐNG: chữ
+     ========================================================= */
+  let msgIndex = 0;
+  function spawnMessage() {
+    const el = document.createElement("div");
+    el.className = "msg";
+    el.textContent = MESSAGES[msgIndex++ % MESSAGES.length];
+    el.style.left = rand(2, 78) + "%";
+    el.style.color = Math.random() < 0.35 ? "#ff8fa3" : "#fff";
+    rising.appendChild(el);
+
+    const drift = rand(-40, 40);
+    const dur   = rand(7000, 12000);
+    el.animate(
+      [{ transform: "translate(0, 0)", opacity: 0 },
+       { opacity: 1, offset: 0.1 },
+       { opacity: 1, offset: 0.85 },
+       { transform: `translate(${drift}px, 108vh)`, opacity: 0 }],
+      { duration: dur, easing: "linear" }
+    ).onfinish = () => el.remove();
+  }
+
+  /* =========================================================
+     Phần tử RƠI XUỐNG: icon tim (độc lập, TO HƠN)
+     ========================================================= */
+  function spawnFloatHeart() {
+    const el = document.createElement("div");
+    el.className = "float-heart";
+    el.textContent = HEART_ICONS[(Math.random() * HEART_ICONS.length) | 0];
+    el.style.left = rand(0, 95) + "%";
+    el.style.fontSize = rand(28, 60) + "px";   // to hơn trước (16–40)
+    rising.appendChild(el);
+
+    const drift = rand(-60, 60);
+    const dur   = rand(6000, 11000);
+    el.animate(
+      [{ transform: "translate(0,0) scale(0.6)", opacity: 0 },
+       { opacity: 1, offset: 0.1 },
+       { opacity: 1, offset: 0.85 },
+       { transform: `translate(${drift}px, 110vh) scale(1)`, opacity: 0 }],
+      { duration: dur, easing: "linear" }
+    ).onfinish = () => el.remove();
+  }
+
+  /* =========================================================
+     Trigger: click trái tim trung tâm
+     ========================================================= */
+  function startFlood() {
+    if (started) return;
+    started = true;
+
+    hint.remove();
+
+    // trái tim trung tâm bay lên rồi biến mất
+    heart.style.animation = "none";
+    heart.animate(
+      [{ transform: "translate(-50%,-50%) scale(1)",    opacity: 1 },
+       { transform: "translate(-50%,-50%) scale(1.35)", opacity: 1, offset: 0.2 },
+       { transform: "translate(-50%,-170%) scale(0.7)", opacity: 0 }],
+      { duration: 1400, easing: "cubic-bezier(.4,0,.2,1)" }
+    ).onfinish = () => heart.remove();
+
+    // sau khi tim trôi lên xong mới bật toàn bộ hiệu ứng nền
+    setTimeout(() => {
+      stage.classList.add("active");   // ánh hồng nền
+      initStars();                     // sao xuất hiện
+      launchFireworks();               // pháo hoa bắt đầu
+      firework(W / 2, H * 0.4);        // một quả mừng đầu tiên
+
+      // bung mưa tim + chữ rơi xuống
+      for (let i = 0; i < 8; i++) setTimeout(spawnFloatHeart, i * 120);
+      for (let i = 0; i < 5; i++) setTimeout(spawnMessage, i * 260);
+      setInterval(spawnFloatHeart, 340);
+      setInterval(spawnMessage,    650);
+    }, 1300);   // ~thời gian tim bay lên
+  }
+
+  heart.addEventListener("click", startFlood);
+  heart.addEventListener("touchstart", (e) => { e.preventDefault(); startFlood(); }, { passive: false });
+</script>
+</body>
+</html>
